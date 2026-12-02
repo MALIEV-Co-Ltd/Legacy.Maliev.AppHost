@@ -1,6 +1,6 @@
 # Legacy.Maliev.AppHost
 
-Local-only .NET 10 Aspire orchestration for the MALIEV legacy migration. It models the shared
+Local-only .NET 11 Aspire orchestration for the MALIEV legacy migration. It models the shared
 runtime that will eventually run in the existing GKE cluster, without creating or changing any
 cloud resource.
 
@@ -71,7 +71,7 @@ cluster and `maliev-legacy` namespace.
 
 ## Prerequisites
 
-- .NET SDK 10
+- .NET SDK 11.0.100 (selected by `global.json`); CI also installs SDK 10.0.404.
 - Docker Desktop
 - `kubectl` (used only with Aspire DCP's generated temporary local kubeconfig)
 - Sibling repositories at `B:\maliev-legacy\Legacy.Maliev.AuthService`,
