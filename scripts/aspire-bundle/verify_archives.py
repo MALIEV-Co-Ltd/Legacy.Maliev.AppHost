@@ -1,0 +1,56 @@
+"""Verify reviewed Aspire NuGet archive identities without installing or extracting them.
+
+Archive hashes bind all files, not just the executables. This does not verify
+NuGet signatures, prove safe extraction, configure a build, or start Aspire.
+"""
+import argparse
+import hashlib
+from pathlib import Path
+import xml.etree.ElementTree as ET
+from zipfile import BadZipFile, ZipFile
+
+VERSION = '13.6.5'
+PACKAGES = {
+    'linux-dcp': ('Aspire.Hosting.Orchestration.linux-x64', '75b2f153002c0db450ea4967440c4c9fc5146548d6e09e428243382f6dd5dc52', 'tools/dcp'),
+    'linux-dashboard': ('Aspire.Dashboard.Sdk.linux-x64', '57789fb606110bec0c23142903996d8bee6f703abb40db60da04be0bae014f1f', 'tools/Aspire.Dashboard'),
+    'windows-dcp': ('Aspire.Hosting.Orchestration.win-x64', '601e82e2c0c66e5a538152a5cfbc2efeaa815d9d181c879e4681ce077d4b2434', 'tools/dcp.exe'),
+    'windows-dashboard': ('Aspire.Dashboard.Sdk.win-x64', 'ddc5f3d7ffb290ceb0555a1f9596ecdd515674fbf595f897b3f6c9a4aae7ba23', 'tools/Aspire.Dashboard.exe'),
+}
+
+
+def verify_archive(path, expected_digest, package, asset):
+    try:
+        with path.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+            if digest != expected_digest:
+                raise ValueError('Archive digest differs from reviewed package')
+            stream.seek(0)
+            with ZipFile(stream) as archive:
+                names = archive.namelist()
+                manifests = [name for name in names if '/' not in name and name.endswith('.nuspec')]
+                if len(names) != len(set(names)) or len(manifests) != 1 or names.count(asset) != 1:
+                    raise ValueError('Package manifest or expected asset missing or ambiguous')
+                root = ET.fromstring(archive.read(manifests[0]))
+                metadata = root.find('{*}metadata')
+                if metadata is None or metadata.findtext('{*}id') != package or metadata.findtext('{*}version') != VERSION:
+                    raise ValueError('Package identity differs from reviewed package')
+                if archive.testzip() is not None:
+                    raise ValueError('Archive member CRC mismatch')
+    except (BadZipFile, ET.ParseError) as error:
+        raise ValueError('Invalid package archive') from error
+    return digest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for label in PACKAGES:
+        parser.add_argument('--' + label, required=True, type=Path)
+    args = parser.parse_args()
+    for label, (package, digest, asset) in PACKAGES.items():
+        verify_archive(getattr(args, label.replace('-', '_')), digest, package, asset)
+        print(label + ': verified ' + digest)
+    print('Archive identity only; signer trust, extraction, runtime and build remain unverified.')
+
+
+if __name__ == '__main__':
+    main()
