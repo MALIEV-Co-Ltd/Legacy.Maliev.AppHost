@@ -4,6 +4,10 @@ Local-only .NET 11 Aspire orchestration for the MALIEV legacy migration. It mode
 runtime that will eventually run in the existing GKE cluster, without creating or changing any
 cloud resource.
 
+The .NET 11 candidate still requires an owner-qualified cross-platform Aspire bundle
+and an approved compatible dependency graph. Runtime verification remains owner-held;
+the bundle and graph have not yet been accepted.
+
 ## Current topology
 
 - PostgreSQL 18 with all 23 retained legacy database names preserved exactly (Log excluded) and a separate `Auth` database
