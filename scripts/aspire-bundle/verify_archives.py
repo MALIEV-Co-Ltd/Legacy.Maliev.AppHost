@@ -1,15 +1,18 @@
 """Verify reviewed Aspire NuGet archive identities without installing or extracting them.
 
-Archive hashes bind all files, not just the executables. This does not verify
-NuGet signatures, prove safe extraction, configure a build, or start Aspire.
+A bounded in-memory snapshot binds the hash and ZIP inspection to the same bytes.
+This does not verify NuGet signatures, secure later file custody, prove safe
+extraction, configure a build, or start Aspire.
 """
 import argparse
 import hashlib
+import io
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 VERSION = '13.6.5'
+MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 PACKAGES = {
     'linux-dcp': ('Aspire.Hosting.Orchestration.linux-x64', '75b2f153002c0db450ea4967440c4c9fc5146548d6e09e428243382f6dd5dc52', 'tools/dcp'),
     'linux-dashboard': ('Aspire.Dashboard.Sdk.linux-x64', '57789fb606110bec0c23142903996d8bee6f703abb40db60da04be0bae014f1f', 'tools/Aspire.Dashboard'),
@@ -21,21 +24,23 @@ PACKAGES = {
 def verify_archive(path, expected_digest, package, asset):
     try:
         with path.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-            if digest != expected_digest:
-                raise ValueError('Archive digest differs from reviewed package')
-            stream.seek(0)
-            with ZipFile(stream) as archive:
-                names = archive.namelist()
-                manifests = [name for name in names if '/' not in name and name.endswith('.nuspec')]
-                if len(names) != len(set(names)) or len(manifests) != 1 or names.count(asset) != 1:
-                    raise ValueError('Package manifest or expected asset missing or ambiguous')
-                root = ET.fromstring(archive.read(manifests[0]))
-                metadata = root.find('{*}metadata')
-                if metadata is None or metadata.findtext('{*}id') != package or metadata.findtext('{*}version') != VERSION:
-                    raise ValueError('Package identity differs from reviewed package')
-                if archive.testzip() is not None:
-                    raise ValueError('Archive member CRC mismatch')
+            snapshot = stream.read(MAX_ARCHIVE_BYTES + 1)
+        if len(snapshot) > MAX_ARCHIVE_BYTES:
+            raise ValueError('Archive exceeds bounded snapshot size')
+        digest = hashlib.sha256(snapshot).hexdigest()
+        if digest != expected_digest:
+            raise ValueError('Archive digest differs from reviewed package')
+        with ZipFile(io.BytesIO(snapshot)) as archive:
+            names = archive.namelist()
+            manifests = [name for name in names if '/' not in name and name.endswith('.nuspec')]
+            if len(names) != len(set(names)) or len(manifests) != 1 or names.count(asset) != 1:
+                raise ValueError('Package manifest or expected asset missing or ambiguous')
+            root = ET.fromstring(archive.read(manifests[0]))
+            metadata = root.find('{*}metadata')
+            if metadata is None or metadata.findtext('{*}id') != package or metadata.findtext('{*}version') != VERSION:
+                raise ValueError('Package identity differs from reviewed package')
+            if archive.testzip() is not None:
+                raise ValueError('Archive member CRC mismatch')
     except (BadZipFile, ET.ParseError) as error:
         raise ValueError('Invalid package archive') from error
     return digest
@@ -49,7 +54,7 @@ def main():
     for label, (package, digest, asset) in PACKAGES.items():
         verify_archive(getattr(args, label.replace('-', '_')), digest, package, asset)
         print(label + ': verified ' + digest)
-    print('Archive identity only; signer trust, extraction, runtime and build remain unverified.')
+    print('Snapshot identity only; later file custody, signer trust, extraction, runtime and build remain unverified.')
 
 
 if __name__ == '__main__':
