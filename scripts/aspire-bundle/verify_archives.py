@@ -13,6 +13,9 @@ from zipfile import BadZipFile, ZipFile
 
 VERSION = '13.6.5'
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+MAX_ARCHIVE_MEMBERS = 1024
+MAX_TOTAL_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+MAX_MANIFEST_BYTES = 1024 * 1024
 PACKAGES = {
     'linux-dcp': ('Aspire.Hosting.Orchestration.linux-x64', '75b2f153002c0db450ea4967440c4c9fc5146548d6e09e428243382f6dd5dc52', 'tools/dcp'),
     'linux-dashboard': ('Aspire.Dashboard.Sdk.linux-x64', '57789fb606110bec0c23142903996d8bee6f703abb40db60da04be0bae014f1f', 'tools/Aspire.Dashboard'),
@@ -31,10 +34,15 @@ def verify_archive(path, expected_digest, package, asset):
         if digest != expected_digest:
             raise ValueError('Archive digest differs from reviewed package')
         with ZipFile(io.BytesIO(snapshot)) as archive:
-            names = archive.namelist()
-            manifests = [name for name in names if '/' not in name and name.endswith('.nuspec')]
+            members = archive.infolist()
+            if len(members) > MAX_ARCHIVE_MEMBERS or sum(member.file_size for member in members) > MAX_TOTAL_UNCOMPRESSED_BYTES:
+                raise ValueError('Archive exceeds bounded inspection resources')
+            names = [member.filename for member in members]
+            manifests = [member for member in members if '/' not in member.filename and member.filename.endswith('.nuspec')]
             if len(names) != len(set(names)) or len(manifests) != 1 or names.count(asset) != 1:
                 raise ValueError('Package manifest or expected asset missing or ambiguous')
+            if manifests[0].file_size > MAX_MANIFEST_BYTES:
+                raise ValueError('Package manifest exceeds bounded inspection resources')
             root = ET.fromstring(archive.read(manifests[0]))
             metadata = root.find('{*}metadata')
             if metadata is None or metadata.findtext('{*}id') != package or metadata.findtext('{*}version') != VERSION:

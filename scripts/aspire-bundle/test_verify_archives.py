@@ -87,6 +87,27 @@ class ArchiveValidationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_archives.verify_archive(archive, digest, 'Aspire.Hosting.Orchestration.linux-x64', 'tools/dcp')
 
+    def test_archive_with_excessive_total_expansion_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive, digest = self.make_archive(Path(directory))
+            with patch.object(verify_archives, 'MAX_TOTAL_UNCOMPRESSED_BYTES', 1, create=True):
+                with self.assertRaises(ValueError):
+                    verify_archives.verify_archive(archive, digest, 'Aspire.Hosting.Orchestration.linux-x64', 'tools/dcp')
+
+    def test_archive_with_oversized_manifest_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive, digest = self.make_archive(Path(directory))
+            with patch.object(verify_archives, 'MAX_MANIFEST_BYTES', 1, create=True):
+                with self.assertRaises(ValueError):
+                    verify_archives.verify_archive(archive, digest, 'Aspire.Hosting.Orchestration.linux-x64', 'tools/dcp')
+
+    def test_archive_with_excessive_members_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive, digest = self.make_archive(Path(directory))
+            with patch.object(verify_archives, 'MAX_ARCHIVE_MEMBERS', 1, create=True):
+                with self.assertRaises(ValueError):
+                    verify_archives.verify_archive(archive, digest, 'Aspire.Hosting.Orchestration.linux-x64', 'tools/dcp')
+
     def test_wrong_archive_digest_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             archive, _ = self.make_archive(Path(directory))
