@@ -2,7 +2,8 @@
 
 Local-only .NET 10 Aspire orchestration for the MALIEV legacy migration. It models the shared
 runtime that will eventually run in the existing GKE cluster, without creating or changing any
-cloud resource.
+cloud resource. Protected `main` currently targets .NET 10; the .NET 11 migration and its
+validation are tracked in [issue #171](https://github.com/MALIEV-Co-Ltd/Legacy.Maliev.AppHost/issues/171).
 
 ## Current topology
 
